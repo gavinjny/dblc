@@ -17,8 +17,8 @@ body:
     id: db_name
     attributes:
       label: Database Name
-      description: Enter the name of the database to be created.
-      placeholder: "Example: CustomerDB"
+      description: Enter the name of the database to be created. Only Alphanumeric characters and underscores are allowed. The name must be unique within the system.
+      placeholder: "Example: SensorDB"
     validations:
       required: true
 
