@@ -3,7 +3,9 @@ name: Database Provisioning
 
 on:
   issues:
-    types: [opened]
+    types: 
+      - opened
+      - edited
 
 permissions:
   contents: read
