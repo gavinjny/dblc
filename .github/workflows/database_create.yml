@@ -10,13 +10,15 @@ on:
 permissions:
   contents: read
   issues: write
-
+  id-token: write
+  
 jobs:
   validate:
     runs-on: ubuntu-latest
 
     steps:
       - name: Validate Request
+        id: validation
         shell: pwsh
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
@@ -82,3 +84,70 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $errors.Count -gt 0) {
               exit 1
           }
+
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-east-2
+
+
+      - name: Verify AWS Authentication
+        run: aws sts get-caller-identity
+
+      - name: List EC2 Instances
+        run: aws ec2 describe-instances
+
+
+
+      - name: Restore SQL Database
+        shell: pwsh
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          DB_NAME: ${{ steps.validation.outputs.db_name }}
+
+        run: |
+          if ($env:DB_NAME -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z') {
+              throw "Invalid database name."
+          }
+
+          $command = @"
+          `$ErrorActionPreference = 'Stop'
+
+          Import-Module SqlServer
+
+          Restore-SqlDatabase ``
+              -ServerInstance 'localhost' ``
+              -Database '$env:DB_NAME' ``
+              -BackupFile 'c:\.bak' ``
+              -AutoRelocateFile ``
+              -TrustServerCertificate
+
+          Write-Output 'Database restored successfully.'
+          "@
+
+          $parameters = @{
+              commands = @($command)
+          } | ConvertTo-Json -Compress
+
+          # $commandId = aws ssm send-command `
+          #     --instance-ids $env:INSTANCE_ID `
+          #     --document-name "AWS-RunPowerShellScript" `
+          #     --parameters $parameters `
+          #     --query "Command.CommandId" `
+          #     --output text
+
+          # if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          # aws ssm wait command-executed `
+          #     --command-id $commandId `
+          #     --instance-id $env:INSTANCE_ID
+
+          # $result = $LASTEXITCODE
+
+          # aws ssm get-command-invocation `
+          #     --command-id $commandId `
+          #     --instance-id $env:INSTANCE_ID
+
+          # if ($result -ne 0) { exit 1 }
