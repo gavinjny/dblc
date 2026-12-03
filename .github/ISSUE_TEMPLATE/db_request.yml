@@ -75,6 +75,5 @@ body:
         jsmith - Read Only
         msmith - Read/Write
         app_service - Read/Write
-        DBA_Group - Administrator
     validations:
       required: true
