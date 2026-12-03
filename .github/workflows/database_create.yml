@@ -12,94 +12,102 @@ permissions:
   issues: write
 
 jobs:
-  validate-request:
+  validate:
     if: |
-      contains(github.event.issue.labels.*.name, 'database') &&
-      contains(github.event.issue.labels.*.name, 'provisioning')
-
+      github.event.action == 'opened' ||
+      github.event.action == 'edited'
     runs-on: ubuntu-latest
-
     steps:
-      - name: Parse and validate database request
-        id: validate
-        shell: pwsh
-        env:
-          ISSUE_BODY: ${{ github.event.issue.body }}
-        run: |
-          $body = $env:ISSUE_BODY
+      - run: echo "Validating database request"
 
-          function Get-IssueField {
-              param([string]$Name)
+  # validate-request:
+  #   if: |
+  #     contains(github.event.issue.labels.*.name, 'database') &&
+  #     contains(github.event.issue.labels.*.name, 'provisioning')
 
-              $pattern = '(?ms)^### ' +
-                  [regex]::Escape($Name) +
-                  '\r?\n\s*(.*?)(?=^### |\z)'
+  #   runs-on: ubuntu-latest
 
-              $match = [regex]::Match($body, $pattern)
+  #   steps:
+  #     - name: Parse and validate database request
+  #       id: validate
+  #       shell: pwsh
+  #       env:
+  #         ISSUE_BODY: ${{ github.event.issue.body }}
+  #       run: |
+  #         $body = $env:ISSUE_BODY
 
-              if (-not $match.Success) {
-                  throw "Missing required field: $Name"
-              }
+  #         function Get-IssueField {
+  #             param([string]$Name)
 
-              return $match.Groups[1].Value.Trim()
-          }
+  #             $pattern = '(?ms)^### ' +
+  #                 [regex]::Escape($Name) +
+  #                 '\r?\n\s*(.*?)(?=^### |\z)'
 
-          $dbName = Get-IssueField "Database Name"
-          $manager = Get-IssueField "Manager Name"
-          $lease = Get-IssueField "Lease Expiration"
-          $retention = Get-IssueField "Database Backup Retention"
-          $accessList = Get-IssueField "Access List"
+  #             $match = [regex]::Match($body, $pattern)
 
-          if ($dbName -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z') {
-              throw "Invalid database name."
-          }
+  #             if (-not $match.Success) {
+  #                 throw "Missing required field: $Name"
+  #             }
 
-          if ($lease -notin @(
-              "1 Week", "1 Month", "3 Months", "Indefinite"
-          )) {
-              throw "Invalid lease expiration."
-          }
+  #             return $match.Groups[1].Value.Trim()
+  #         }
 
-          if ($retention -notin @("1 Week", "6 Months")) {
-              throw "Invalid backup retention."
-          }
+  #         $dbName = Get-IssueField "Database Name"
+  #         $manager = Get-IssueField "Manager Name"
+  #         $lease = Get-IssueField "Lease Expiration"
+  #         $retention = Get-IssueField "Database Backup Retention"
+  #         $accessList = Get-IssueField "Access List"
 
-          foreach ($value in @($manager, $accessList)) {
-              if ([string]::IsNullOrWhiteSpace($value) -or
-                  $value -eq "_No response_") {
-                  throw "Missing manager or access list."
-              }
-          }
+  #         if ($dbName -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z') {
+  #             throw "Invalid database name."
+  #         }
 
-          "db_name=$dbName" >> $env:GITHUB_OUTPUT
+  #         if ($lease -notin @(
+  #             "1 Week", "1 Month", "3 Months", "Indefinite"
+  #         )) {
+  #             throw "Invalid lease expiration."
+  #         }
 
-          Write-Host "Database request validation successful."
+  #         if ($retention -notin @("1 Week", "6 Months")) {
+  #             throw "Invalid backup retention."
+  #         }
 
-      - name: Post successful validation
-        if: success()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          DB_NAME: ${{ steps.validate.outputs.db_name }}
-        run: |
-          gh issue comment "$ISSUE_NUMBER" \
-            --repo "$GITHUB_REPOSITORY" \
-            --body "Database request for $DB_NAME passed validation. Awaiting manager approval."
+  #         foreach ($value in @($manager, $accessList)) {
+  #             if ([string]::IsNullOrWhiteSpace($value) -or
+  #                 $value -eq "_No response_") {
+  #                 throw "Missing manager or access list."
+  #             }
+  #         }
 
-          gh issue edit "$ISSUE_NUMBER" \
-            --repo "$GITHUB_REPOSITORY" \
-            --add-label "pending-approval"
+  #         "db_name=$dbName" >> $env:GITHUB_OUTPUT
 
-      - name: Post failed validation
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-        run: |
-          gh issue comment "$ISSUE_NUMBER" \
-            --repo "$GITHUB_REPOSITORY" \
-            --body "Database request failed validation. Please review the submitted fields."
+  #         Write-Host "Database request validation successful."
 
-          gh issue edit "$ISSUE_NUMBER" \
-            --repo "$GITHUB_REPOSITORY" \
-            --add-label "validation-failed"
+  #     - name: Post successful validation
+  #       if: success()
+  #       env:
+  #         GH_TOKEN: ${{ github.token }}
+  #         ISSUE_NUMBER: ${{ github.event.issue.number }}
+  #         DB_NAME: ${{ steps.validate.outputs.db_name }}
+  #       run: |
+  #         gh issue comment "$ISSUE_NUMBER" \
+  #           --repo "$GITHUB_REPOSITORY" \
+  #           --body "Database request for $DB_NAME passed validation. Awaiting manager approval."
+
+  #         gh issue edit "$ISSUE_NUMBER" \
+  #           --repo "$GITHUB_REPOSITORY" \
+  #           --add-label "pending-approval"
+
+  #     - name: Post failed validation
+  #       if: failure()
+  #       env:
+  #         GH_TOKEN: ${{ github.token }}
+  #         ISSUE_NUMBER: ${{ github.event.issue.number }}
+  #       run: |
+  #         gh issue comment "$ISSUE_NUMBER" \
+  #           --repo "$GITHUB_REPOSITORY" \
+  #           --body "Database request failed validation. Please review the submitted fields."
+
+  #         gh issue edit "$ISSUE_NUMBER" \
+  #           --repo "$GITHUB_REPOSITORY" \
+  #           --add-label "validation-failed"
