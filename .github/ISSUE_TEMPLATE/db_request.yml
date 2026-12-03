@@ -22,12 +22,23 @@ body:
     validations:
       required: true
 
+  - type: dropdown
+    id: database_template
+    attributes:
+      label: Database Template
+      description: Select the initial database contents.
+      options:
+        - Empty Database
+        - AdventureWorks
+    validations:
+      required: true
+
   - type: input
     id: manager_name
     attributes:
-      label: Manager Name
-      description: Enter the name of the manager responsible for this request.
-      placeholder: "First Name Last Name"
+      label: Manager Email
+      description: Enter the email address of the manager responsible for this request.
+      placeholder: "manager@company.com"
     validations:
       required: true
 
