@@ -13,7 +13,6 @@ permissions:
 
 jobs:
   validate:
-    if: contains(github.event.issue.labels.*.name, 'provisioning')
     runs-on: ubuntu-latest
 
     steps:
