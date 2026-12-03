@@ -73,31 +73,31 @@ jobs:
 
           Write-Host "Database request validation successful."
 
-      # - name: Post successful validation
-      #   if: success()
-      #   env:
-      #     GH_TOKEN: ${{ github.token }}
-      #     ISSUE_NUMBER: ${{ github.event.issue.number }}
-      #     DB_NAME: ${{ steps.validate.outputs.db_name }}
-      #   run: |
-      #     gh issue comment "$ISSUE_NUMBER" \
-      #       --repo "$GITHUB_REPOSITORY" \
-      #       --body "Database request for $DB_NAME passed validation. Awaiting manager approval."
+      - name: Post successful validation
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          DB_NAME: ${{ steps.validate.outputs.db_name }}
+        run: |
+          gh issue comment "$ISSUE_NUMBER" \
+            --repo "$GITHUB_REPOSITORY" \
+            --body "Database request for $DB_NAME passed validation. Awaiting manager approval."
 
-      #     gh issue edit "$ISSUE_NUMBER" \
-      #       --repo "$GITHUB_REPOSITORY" \
-      #       --add-label "pending-approval"
+          gh issue edit "$ISSUE_NUMBER" \
+            --repo "$GITHUB_REPOSITORY" \
+            --add-label "pending-approval"
 
-      # - name: Post failed validation
-      #   if: failure()
-      #   env:
-      #     GH_TOKEN: ${{ github.token }}
-      #     ISSUE_NUMBER: ${{ github.event.issue.number }}
-      #   run: |
-      #     gh issue comment "$ISSUE_NUMBER" \
-      #       --repo "$GITHUB_REPOSITORY" \
-      #       --body "Database request failed validation. Please review the submitted fields."
+      - name: Post failed validation
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh issue comment "$ISSUE_NUMBER" \
+            --repo "$GITHUB_REPOSITORY" \
+            --body "Database request failed validation. Please review the submitted fields."
 
-      #     gh issue edit "$ISSUE_NUMBER" \
-      #       --repo "$GITHUB_REPOSITORY" \
-      #       --add-label "validation-failed"
+          gh issue edit "$ISSUE_NUMBER" \
+            --repo "$GITHUB_REPOSITORY" \
+            --add-label "validation-failed"
