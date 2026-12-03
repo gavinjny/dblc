@@ -18,10 +18,12 @@ This project is a demonstrates self service database creation. It uses allowing 
 1. Credential security
 
 
-# Pipeline 1: Build & deploy immutable infrastructure on AWS
+# Pipeline 1: Create a request and a database is created
 ## Getting Started
-Follow these steps to run the pipeline(Goldsmith). This repo's pipeline is only available to me. You would have to clone the repo and customize for your AWS account,.
-1. Go to GitHub Actions
+Follow these steps to create a 
+1. Go to https://github.com/users/gavinjny/projects/4/views/1
+2. Create a database issue
+![alt text](./images/2025-06-02_12-35-49.jpg "optional title")
 
 ## Steps Followed
 ### 1. Create ticket
