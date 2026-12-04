@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '*/15 * * * *'
-  workflow_run:
-    workflows: ["Database Provisioning"]
-    types: [completed]
+  # workflow_run:
+  #   workflows: ["Database Provisioning"]
+  #   types: [completed]
 
 permissions:
   contents: read
