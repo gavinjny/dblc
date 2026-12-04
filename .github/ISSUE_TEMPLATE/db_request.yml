@@ -37,7 +37,7 @@ body:
     id: manager_name
     attributes:
       label: Manager Email
-      description: Enter the email address of the manager responsible for this request.
+      description: Enter the email address of the manager responsible for approving this request.
       placeholder: "manager@bnsf.com"
     validations:
       required: true
