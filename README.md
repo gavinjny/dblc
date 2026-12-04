@@ -1,5 +1,10 @@
+**DBLC**<br>
+Database Life Cycle<br>
+![alt text](./images/logo.jpg "logo")<br>
+
+
 # Overview
-**Pipeline 1:** Self-service database creation. Create a GitHub Issue amd a SQL database is created on AWS EC2
+**Pipeline 1:** Self-service database creation. Create a GitHub Issue and a SQL database is created on AWS EC2 on your behalf
 - [GibHub Issues](https://github.com/users/gavinjny/projects/4/views/1)
 - [Workflow](https://github.com/gavinjny/dblc/actions/workflows/database-create.yml)
 
@@ -39,7 +44,7 @@
 
 
 ### Getting Started
-Follow these steps to create a blank database or use a backuped database
+Follow these steps to create a blank database or clone a backuped database
 1. Go to https://github.com/users/gavinjny/projects/4/views/1. Note: View the screenshots below as the form is not public.
 2. Create a new item. Then select "Database Creation Request"
 ![alt text](./images/12-4-20261-48-28AM.png "optional title")
@@ -53,8 +58,8 @@ Follow these steps to create a blank database or use a backuped database
 ![alt text](./images/12-4-20261-53-52AM.png "optional title")
 1. The requested database is created on the EC2 instance
 ![alt text](./images/12-4-20261-46-50AM.png "optional title")
-1. Ticket is set to done
-1. Dabase inventory dashboard is updated
+1. The ticket state is set to done
+1. Database inventory dashboard is updated
 
 ### Pipeline Trigger
 Creation or update of a Database Creation Request issue 
@@ -66,7 +71,7 @@ Creation or update of a Database Creation Request issue
     1. Check if backup is valid
 1. Post-deployment automated checks
     1. Confirm database is in online state
-    1. Confirm database is 
+    1. Confirm database logical names are correct
 1. Approval gate so management can confirm requests
 1. Tag databases with owner, expiration date and issue ID
 1. Assign access per database
@@ -74,16 +79,16 @@ Creation or update of a Database Creation Request issue
 
 # Pipeline 2: Database Dashboard
 View the database inventory https://gavinjny.github.io/dblc/
-
+![alt text](./images/12-4-20261-56-32AM.png "optional title")
 ![alt text](./images/12-4-20261-55-16AM.png "optional title")
 ![alt text](./images/12-4-20261-55-33AM.png "optional title")
-![alt text](./images/12-4-20261-56-32AM.png "optional title")
+
 
 ### Pipeline Trigger
-Initates upon completion of the database provision workflow 
+Workflow initates upon completion of the database provision workflow 
 
 ### Todo
-1. On dashboard, display lease expiration date per database
+1. Display lease expiration date per database
 1. Display backup history per database
 1. Update dashboard every 15 minutes
 
