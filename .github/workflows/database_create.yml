@@ -87,14 +87,14 @@ jobs:
           "db_name=$dbName" >> $env:GITHUB_OUTPUT
           "db_template=$template" >> $env:GITHUB_OUTPUT
 
-      - name: Verify Validation Outputs
-        shell: pwsh
-        env:
-          DB_NAME: ${{ steps.validation.outputs.db_name }}
-          DB_TEMPLATE: ${{ steps.validation.outputs.db_template }}
-        run: |
-          Write-Host "Database Name: $env:DB_NAME"
-          Write-Host "Database Template: $env:DB_TEMPLATE"
+      # - name: Verify Validation Outputs
+      #   shell: pwsh
+      #   env:
+      #     DB_NAME: ${{ steps.validation.outputs.db_name }}
+      #     DB_TEMPLATE: ${{ steps.validation.outputs.db_template }}
+      #   run: |
+      #     Write-Host "Database Name: $env:DB_NAME"
+      #     Write-Host "Database Template: $env:DB_TEMPLATE"
 
       # - name: Configure AWS Credentials
       #   uses: aws-actions/configure-aws-credentials@v4
