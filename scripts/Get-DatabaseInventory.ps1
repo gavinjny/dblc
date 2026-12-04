@@ -33,6 +33,6 @@ $databases = Invoke-Sqlcmd `
     Select-Object DatabaseName, Status, RecoveryModel, CreatedDate, SizeMB
 
 @{
-    LastUpdated = (Get-Date).ToUniversalTime().ToString("o")
+    LastUpdated = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
     Databases = @($databases | Where-Object { $_ })
 } | ConvertTo-Json -Depth 4 -Compress
