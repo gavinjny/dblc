@@ -155,3 +155,43 @@ jobs:
               --instance-id $env:INSTANCE_ID
 
           if ($result -ne 0) { exit 1 }
+
+      - name: Move Issue to Done
+        if: success()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          $owner = "gavinjny"
+          $projectNumber = 4
+
+          $project = gh project view $projectNumber `
+              --owner $owner --format json | ConvertFrom-Json
+
+          $fields = gh project field-list $projectNumber `
+              --owner $owner --format json | ConvertFrom-Json
+
+          $status = $fields.fields | Where-Object name -eq "Status"
+          $done = $status.options | Where-Object name -eq "Done"
+
+          $items = gh project item-list $projectNumber `
+              --owner $owner --limit 1000 --format json | ConvertFrom-Json
+
+          $item = $items.items | Where-Object {
+              $_.content.url -eq $env:ISSUE_URL
+          }
+
+          if (!$item -or !$done) {
+              throw "Project item or Done status not found."
+          }
+
+          gh project item-edit `
+              --id $item.id `
+              --project-id $project.id `
+              --field-id $status.id `
+              --single-select-option-id $done.id
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Failed to update project status."
+          }
