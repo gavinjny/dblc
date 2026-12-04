@@ -107,14 +107,14 @@ jobs:
           $command = @"
           `$ErrorActionPreference = 'Stop'
 
+          Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
+
           Import-Module SqlServer
 
           Restore-SqlDatabase ``
               -ServerInstance 'localhost' ``
               -Database '$env:DB_NAME' ``
-              -BackupFile 'C:\sql\template\AdventureWorks2025.bak' ``
-              -AutoRelocateFile ``
-              -TrustServerCertificate
+              -BackupFile 'C:\sql\template\AdventureWorks2025.bak'
 
           Write-Output 'Database restored successfully.'
           "@
