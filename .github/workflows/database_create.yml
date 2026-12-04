@@ -84,6 +84,8 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $errors.Count -gt 0) {
               exit 1
           }
+          "db_name=$dbName" >> $env:GITHUB_OUTPUT
+          "db_template=$template" >> $env:GITHUB_OUTPUT
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -104,10 +106,10 @@ jobs:
               throw "Invalid database name."
           }
 
-          # $command = @"
-          # `$ErrorActionPreference = 'Stop'
+          $command = @"
+          `$ErrorActionPreference = 'Stop'
 
-          # Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
+          Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
 
           # Import-Module SqlServer
 
