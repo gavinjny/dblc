@@ -104,24 +104,24 @@ jobs:
               throw "Invalid database name."
           }
 
-          $command = @"
-          `$ErrorActionPreference = 'Stop'
+          # $command = @"
+          # `$ErrorActionPreference = 'Stop'
 
-          Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
+          # Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
 
-          Import-Module SqlServer
+          # Import-Module SqlServer
 
-          Restore-SqlDatabase ``
-              -ServerInstance 'localhost' ``
-              -Database '$env:DB_NAME' ``
-              -BackupFile 'C:\sql\template\AdventureWorks2025.bak'
+          # Restore-SqlDatabase ``
+          #     -ServerInstance 'localhost' ``
+          #     -Database '$env:DB_NAME' ``
+          #     -BackupFile 'C:\sql\template\AdventureWorks2025.bak'
 
-          Write-Output 'Database restored successfully.'
-          "@
+          # Write-Output 'Database restored successfully.'
+          # "@
 
-      #     $parameters = @{
-      #         commands = @($command)
-      #     } | ConvertTo-Json -Compress
+          # $parameters = @{
+          #     commands = @($command)
+          # } | ConvertTo-Json -Compress
 
           # $commandId = aws ssm send-command `
           #     --instance-ids $env:INSTANCE_ID `
