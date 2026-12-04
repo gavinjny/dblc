@@ -66,12 +66,12 @@ jobs:
           $result = aws ssm get-command-invocation `
               --command-id $commandId `
               --instance-id $env:INSTANCE_ID `
-              --query StandardOutputContent `
-              --output text
+              --output json | ConvertFrom-Json
 
-          $result | ConvertFrom-Json |
-              ConvertTo-Json -Depth 5 |
-              Set-Content dashboard/databases.json
+          $result.StandardOutputContent |
+              Set-Content dashboard/databases.json -Encoding utf8
+
+          Get-Content dashboard/databases.json
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

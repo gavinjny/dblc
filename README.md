@@ -67,8 +67,8 @@ Creation or update of a Database Creation Request issue
 
 ## Triggers
  - Initates upon completion of the databasef provision workflow 
- - Runs every 15 minutes
 
 ## Todo
 1. On dashboard, display lease expiration date per database
 1. Display backup history per database
+1. Dashboard updates every 15 minutes
