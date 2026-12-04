@@ -209,40 +209,35 @@ jobs:
       - name: Check Database Exists
         id: check_database
         run: |
-          . ./Common.ps1
+            . ./Common.ps1
 
-          $command = @"
-          `$ErrorActionPreference = 'Stop'
+            $command = @"
+            `$ErrorActionPreference = 'Stop'
 
-          if (-not (Get-Module -ListAvailable -Name SqlServer)) {
-              Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
-          }
+            if (-not (Get-Module -ListAvailable -Name SqlServer)) {
+                Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
+            }
 
-          Import-Module SqlServer
+            Import-Module SqlServer
 
-          `$result = Invoke-Sqlcmd `
-              -ServerInstance 'localhost' `
-              -Database 'master' `
-              -Query "SELECT COUNT(*) AS DbCount FROM sys.databases WHERE name = '$env:DB_NAME'" `
-              -TrustServerCertificate `
-              -AbortOnError
+            `$result = Invoke-Sqlcmd -ServerInstance 'localhost' -Database 'master' -Query "SELECT COUNT(*) AS DbCount FROM sys.databases WHERE name = '$env:DB_NAME'" -TrustServerCertificate -AbortOnError
 
-          Write-Output `$result.DbCount
-          "@
+            Write-Output `$result.DbCount
+            "@
 
-          $result = Invoke-EC2Command $command
+            $result = Invoke-EC2Command $command
 
-          switch ($result) {
-              "1" {
-                  "exists=true" >> $env:GITHUB_OUTPUT
-              }
-              "0" {
-                  "exists=false" >> $env:GITHUB_OUTPUT
-              }
-              default {
-                  throw "Unexpected database check result: $result"
-              }
-          }
+            switch ($result) {
+                "1" {
+                    "exists=true" >> $env:GITHUB_OUTPUT
+                }
+                "0" {
+                    "exists=false" >> $env:GITHUB_OUTPUT
+                }
+                default {
+                    throw "Unexpected database check result: $result"
+                }
+            }
 
 
       - name: Comment Database Already Exists
