@@ -3,7 +3,7 @@ name: Database Provisioning
 
 on:
   issues:
-    types: 
+    types:
       - opened
       - edited
 
@@ -11,12 +11,24 @@ permissions:
   contents: read
   issues: write
   id-token: write
-  
+
+concurrency:
+  group: database-provisioning
+  cancel-in-progress: false
+
 jobs:
   provision_database:
+    if: |
+      startsWith(github.event.issue.title, '[DB Request]') &&
+      github.event.issue.state == 'open'
     runs-on: ubuntu-latest
 
     steps:
+
+      # ==========================================
+      # VALIDATE REQUEST
+      # ==========================================
+
       - name: Validate Request
         id: validation
         shell: pwsh
@@ -28,7 +40,9 @@ jobs:
         run: |
           function Get-Field($name) {
               $pattern = "(?ms)^### $name\r?\n(.*?)(?=^### |\z)"
-              [regex]::Match($env:ISSUE_BODY, $pattern).Groups[1].Value.Trim()
+              [regex]::Match(
+                  $env:ISSUE_BODY, $pattern
+              ).Groups[1].Value.Trim()
           }
 
           $dbName = Get-Field "Database Name"
@@ -48,7 +62,7 @@ jobs:
               $errors += "System database name is not allowed."
           }
 
-          if ($template -notin @("Empty Database", "AdventureWorks")) {
+          if ($template -cnotin @("Empty Database", "AdventureWorks")) {
               $errors += "Invalid database template."
           }
 
@@ -64,9 +78,18 @@ jobs:
               $errors += "Invalid backup retention."
           }
 
-          foreach ($line in ($access -split '\r?\n')) {
-              if ($line -notmatch '^[a-zA-Z0-9_.@\\-]+\s+-\s+(Read Only|Read/Write|Administrator)$') {
-                  $errors += "Invalid access list entry."
+          if ([string]::IsNullOrWhiteSpace($access)) {
+              $errors += "Access list is required."
+          }
+          else {
+              foreach ($line in ($access -split '\r?\n')) {
+                  if ([string]::IsNullOrWhiteSpace($line)) {
+                      continue
+                  }
+
+                  if ($line.Trim() -notmatch '^[a-zA-Z0-9_.@\\-]+\s+-\s+(Read Only|Read/Write|Administrator)$') {
+                      $errors += "Invalid access list entry."
+                  }
               }
           }
 
@@ -84,18 +107,29 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $errors.Count -gt 0) {
               exit 1
           }
-          
+
           "db_name=$dbName" >> $env:GITHUB_OUTPUT
           "db_template=$template" >> $env:GITHUB_OUTPUT
+
+
+      # ==========================================
+      # VERIFY VALIDATION OUTPUTS
+      # ==========================================
 
       - name: Verify Validation Outputs
         shell: pwsh
         env:
           DB_NAME: ${{ steps.validation.outputs.db_name }}
           DB_TEMPLATE: ${{ steps.validation.outputs.db_template }}
+
         run: |
           Write-Host "Database Name: $env:DB_NAME"
           Write-Host "Database Template: $env:DB_TEMPLATE"
+
+
+      # ==========================================
+      # AWS AUTHENTICATION
+      # ==========================================
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -105,78 +139,347 @@ jobs:
           disable-retry: true
 
 
-      - name: Restore SQL Database
+      # ==========================================
+      # VERIFY AWS CONNECTION
+      # ==========================================
+
+      - name: Verify AWS Connection
+        shell: pwsh
+
+        run: |
+          aws sts get-caller-identity
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "AWS authentication failed."
+          }
+
+
+      # ==========================================
+      # CREATE REUSABLE SSM FUNCTION
+      # ==========================================
+
+      - name: Initialize SSM Function
+        shell: pwsh
+
+        run: |
+          @'
+          function Invoke-EC2Command {
+              param(
+                  [string]$InstanceId,
+                  [string]$Command
+              )
+
+              $ErrorActionPreference = "Stop"
+
+              @{
+                  commands = @($Command)
+                  executionTimeout = @("1800")
+              } | ConvertTo-Json -Depth 5 |
+                  Set-Content parameters.json
+
+              $commandId = aws ssm send-command `
+                  --instance-ids $InstanceId `
+                  --document-name "AWS-RunPowerShellScript" `
+                  --parameters file://parameters.json `
+                  --query "Command.CommandId" `
+                  --output text
+
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Failed to submit SSM command."
+              }
+
+              Write-Host "SSM Command ID: $commandId"
+
+              $deadline = (Get-Date).AddMinutes(35)
+
+              do {
+                  Start-Sleep -Seconds 5
+
+                  $response = aws ssm get-command-invocation `
+                      --command-id $commandId `
+                      --instance-id $InstanceId `
+                      --output json 2>&1
+
+                  if ($LASTEXITCODE -ne 0) {
+                      if (($response -join "`n") -match "InvocationDoesNotExist") {
+                          continue
+                      }
+
+                      throw ($response -join "`n")
+                  }
+
+                  $result = ($response -join "`n") |
+                      ConvertFrom-Json
+
+                  Write-Host "SSM Status: $($result.Status)"
+
+                  if ($result.Status -eq "Success") {
+                      Write-Host $result.StandardOutputContent
+                      return $result.StandardOutputContent
+                  }
+
+                  if ($result.Status -in @(
+                      "Failed", "Cancelled", "TimedOut"
+                  )) {
+                      Write-Host $result.StandardOutputContent
+                      throw $result.StandardErrorContent
+                  }
+
+              } while ((Get-Date) -lt $deadline)
+
+              throw "SSM command exceeded the polling timeout."
+          }
+          '@ | Set-Content Invoke-EC2Command.ps1
+
+
+      # ==========================================
+      # CHECK IF DATABASE EXISTS
+      # ==========================================
+
+      - name: Check Database Exists
+        id: check_database
         shell: pwsh
         env:
           INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
           DB_NAME: ${{ steps.validation.outputs.db_name }}
 
         run: |
-          if ($env:DB_NAME -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z') {
-              throw "Invalid database name."
-          }
+          . ./Invoke-EC2Command.ps1
 
           $command = @"
           `$ErrorActionPreference = 'Stop'
 
-          Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
+          Import-Module SqlServer
+
+          `$result = Invoke-Sqlcmd -ServerInstance 'localhost' -Database 'master' -Query "SELECT COUNT(*) AS DbCount FROM sys.databases WHERE name = '$env:DB_NAME'" -TrustServerCertificate -AbortOnError
+
+          Write-Output `$result.DbCount
+          "@
+
+          $result = Invoke-EC2Command `
+              -InstanceId $env:INSTANCE_ID `
+              -Command $command
+
+          switch ($result.Trim()) {
+              "1" { $exists = "true" }
+              "0" { $exists = "false" }
+              default {
+                  throw "Unexpected SQL result: $result"
+              }
+          }
+
+          "db_exists=$exists" >> $env:GITHUB_OUTPUT
+
+          Write-Host "Database exists: $exists"
+
+
+      # ==========================================
+      # COMMENT IF DATABASE ALREADY EXISTS
+      # ==========================================
+
+      - name: Comment Database Already Exists
+        if: steps.check_database.outputs.db_exists == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          DB_NAME: ${{ steps.validation.outputs.db_name }}
+
+        run: |
+          gh issue comment $env:ISSUE_NUMBER `
+              --repo $env:GITHUB_REPOSITORY `
+              --body "Database '$env:DB_NAME' already exists. No provisioning was performed."
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Failed to comment on issue."
+          }
+
+
+      # ==========================================
+      # CREATE EMPTY DATABASE
+      # ==========================================
+
+      - name: Create Empty Database
+        id: create_database
+        if: |
+          steps.check_database.outputs.db_exists == 'false' &&
+          steps.validation.outputs.db_template == 'Empty Database'
+        shell: pwsh
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          DB_NAME: ${{ steps.validation.outputs.db_name }}
+
+        run: |
+          . ./Invoke-EC2Command.ps1
+
+          $command = @"
+          `$ErrorActionPreference = 'Stop'
 
           Import-Module SqlServer
 
-          Restore-SqlDatabase ``
-              -ServerInstance 'localhost' ``
-              -Database '$env:DB_NAME' ``
-              -BackupFile 'C:\sql\template\AdventureWorks2025.bak'
+          Invoke-Sqlcmd -ServerInstance 'localhost' -Database 'master' -Query 'CREATE DATABASE [$env:DB_NAME]' -TrustServerCertificate -AbortOnError
+
+          Write-Output 'Database created successfully.'
+          "@
+
+          Invoke-EC2Command `
+              -InstanceId $env:INSTANCE_ID `
+              -Command $command
+
+
+      # ==========================================
+      # RESTORE ADVENTUREWORKS DATABASE
+      # ==========================================
+
+      - name: Restore SQL Database
+        id: restore_database
+        if: |
+          steps.check_database.outputs.db_exists == 'false' &&
+          steps.validation.outputs.db_template == 'AdventureWorks'
+        shell: pwsh
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          DB_NAME: ${{ steps.validation.outputs.db_name }}
+
+        run: |
+          . ./Invoke-EC2Command.ps1
+
+          $command = @"
+          `$ErrorActionPreference = 'Stop'
+
+          Import-Module SqlServer
+
+          Restore-SqlDatabase -ServerInstance 'localhost' -Database '$env:DB_NAME' -BackupFile 'C:\sql\template\AdventureWorks2025.bak' -AutoRelocateFile -TrustServerCertificate -ErrorAction Stop
 
           Write-Output 'Database restored successfully.'
           "@
 
-          $parameters = @{
-              commands = @($command)
-          } | ConvertTo-Json -Compress
+          Invoke-EC2Command `
+              -InstanceId $env:INSTANCE_ID `
+              -Command $command
 
-          $commandId = aws ssm send-command `
-              --instance-ids $env:INSTANCE_ID `
-              --document-name "AWS-RunPowerShellScript" `
-              --parameters $parameters `
-              --query "Command.CommandId" `
-              --output text
 
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+      # ==========================================
+      # VERIFY DATABASE IS ONLINE
+      # ==========================================
 
-          aws ssm wait command-executed `
-              --command-id $commandId `
-              --instance-id $env:INSTANCE_ID
+      - name: Verify Database Online
+        id: verify_database
+        if: |
+          success() &&
+          (
+            steps.create_database.outcome == 'success' ||
+            steps.restore_database.outcome == 'success'
+          )
+        shell: pwsh
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          DB_NAME: ${{ steps.validation.outputs.db_name }}
 
-          $result = $LASTEXITCODE
+        run: |
+          . ./Invoke-EC2Command.ps1
 
-          aws ssm get-command-invocation `
-              --command-id $commandId `
-              --instance-id $env:INSTANCE_ID
+          $command = @"
+          `$ErrorActionPreference = 'Stop'
 
-          if ($result -ne 0) { exit 1 }
+          Import-Module SqlServer
+
+          `$result = Invoke-Sqlcmd -ServerInstance 'localhost' -Database 'master' -Query "SELECT state_desc FROM sys.databases WHERE name = '$env:DB_NAME'" -TrustServerCertificate -AbortOnError
+
+          if (`$result.state_desc -ne 'ONLINE') {
+              throw 'Database is not online.'
+          }
+
+          Write-Output 'Database is ONLINE.'
+          "@
+
+          Invoke-EC2Command `
+              -InstanceId $env:INSTANCE_ID `
+              -Command $command
+
+
+      # ==========================================
+      # COMMENT PROVISIONING SUCCESS
+      # ==========================================
+
+      - name: Comment Provisioning Success
+        if: |
+          success() &&
+          steps.verify_database.outcome == 'success'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          DB_NAME: ${{ steps.validation.outputs.db_name }}
+          DB_TEMPLATE: ${{ steps.validation.outputs.db_template }}
+
+        run: |
+          $message = @"
+          Database successfully provisioned.
+
+          Database Name: $env:DB_NAME
+          Database Template: $env:DB_TEMPLATE
+          Database Status: ONLINE
+          "@
+
+          gh issue comment $env:ISSUE_NUMBER `
+              --repo $env:GITHUB_REPOSITORY `
+              --body $message
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Failed to comment on issue."
+          }
+
+
+      # ==========================================
+      # MOVE GITHUB PROJECT ISSUE TO DONE
+      # ==========================================
 
       - name: Move Issue to Done
-        if: success()
+        if: |
+          success() &&
+          (
+            steps.check_database.outputs.db_exists == 'true' ||
+            steps.verify_database.outcome == 'success'
+          )
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
           ISSUE_URL: ${{ github.event.issue.html_url }}
+
         run: |
           $owner = "gavinjny"
           $projectNumber = 4
 
           $project = gh project view $projectNumber `
-              --owner $owner --format json | ConvertFrom-Json
+              --owner $owner --format json |
+              ConvertFrom-Json
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Failed to retrieve project."
+          }
 
           $fields = gh project field-list $projectNumber `
-              --owner $owner --format json | ConvertFrom-Json
+              --owner $owner --limit 100 --format json |
+              ConvertFrom-Json
 
-          $status = $fields.fields | Where-Object name -eq "Status"
-          $done = $status.options | Where-Object name -eq "Done"
+          if ($LASTEXITCODE -ne 0) {
+              throw "Failed to retrieve project fields."
+          }
+
+          $status = $fields.fields |
+              Where-Object name -eq "Status"
+
+          $done = $status.options |
+              Where-Object name -eq "Done"
 
           $items = gh project item-list $projectNumber `
-              --owner $owner --limit 1000 --format json | ConvertFrom-Json
+              --owner $owner --limit 1000 --format json |
+              ConvertFrom-Json
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Failed to retrieve project items."
+          }
 
           $item = $items.items | Where-Object {
               $_.content.url -eq $env:ISSUE_URL
@@ -195,3 +498,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
               throw "Failed to update project status."
           }
+
+          Write-Host "Issue moved to Done."
+
+
+      # ==========================================
+      # COMMENT IF WORKFLOW FAILS
+      # ==========================================
+
+      - name: Comment Workflow Failure
+        if: failure()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+
+        run: |
+          $runUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+
+          gh issue comment $env:ISSUE_NUMBER `
+              --repo $env:GITHUB_REPOSITORY `
+              --body "Database provisioning workflow failed. Review the [workflow logs]($runUrl)."
