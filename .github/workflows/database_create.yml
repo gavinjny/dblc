@@ -84,6 +84,7 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $errors.Count -gt 0) {
               exit 1
           }
+          
           # "db_name=$dbName" >> $env:GITHUB_OUTPUT
           # "db_template=$template" >> $env:GITHUB_OUTPUT
 
