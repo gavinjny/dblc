@@ -45,7 +45,7 @@ body:
   - type: textarea
     id: business_justification
     attributes:
-      label: Buisiness Justification
+      label: Business Justification
       description: Provide a brief explanation of the business need for this database.
       placeholder: |
         This database is required to support the new sensor data collection initiative, which will enhance our predictive maintenance capabilities and improve operational efficiency.

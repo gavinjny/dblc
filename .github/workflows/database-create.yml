@@ -272,6 +272,31 @@ jobs:
 
           Invoke-EC2Command $command
 
+      - name: Update Logical Database Names
+        if: steps.check_database.outputs.exists == 'false'
+        run: |
+            . ./Common.ps1
+
+            $command = @"
+            `$ErrorActionPreference = 'Stop'
+            Import-Module SqlServer
+
+            `$files = Invoke-Sqlcmd -ServerInstance 'localhost' -Database '$env:DB_NAME' -Query "SELECT name, type FROM sys.database_files" -TrustServerCertificate
+
+            `$data = (`$files | Where-Object type -eq 0).name
+            `$log = (`$files | Where-Object type -eq 1).name
+
+            `$query = @'
+            ALTER DATABASE [$env:DB_NAME] MODIFY FILE (NAME = N'DATA_NAME', NEWNAME = N'${env:DB_NAME}_Data');
+            ALTER DATABASE [$env:DB_NAME] MODIFY FILE (NAME = N'LOG_NAME', NEWNAME = N'${env:DB_NAME}_Log');
+            '@
+
+            `$query = `$query.Replace('DATA_NAME', `$data).Replace('LOG_NAME', `$log)
+
+            Invoke-Sqlcmd -ServerInstance 'localhost' -Database 'master' -Query `$query -TrustServerCertificate -AbortOnError
+            "@
+
+            Invoke-EC2Command $command
 
       - name: Verify Database Online
         if: steps.check_database.outputs.exists == 'false'
