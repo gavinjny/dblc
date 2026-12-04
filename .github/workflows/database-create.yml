@@ -255,7 +255,14 @@ jobs:
 
           if ($env:DB_TEMPLATE -eq "SensorData") {
 
-              $sqlCommand = "Restore-SqlDatabase -ServerInstance 'localhost' -Database '$env:DB_NAME' -BackupFile 'C:\sql\template\AdventureWorks2025.bak' -AutoRelocateFile -TrustServerCertificate"
+            #   $sqlCommand = "Restore-SqlDatabase -ServerInstance 'localhost' -Database '$env:DB_NAME' -BackupFile 'C:\sql\template\AdventureWorks2025.bak' -AutoRelocateFile -TrustServerCertificate"
+
+            $sqlCommand = @"
+            `$data = New-Object Microsoft.SqlServer.Management.Smo.RelocateFile('AdventureWorks2025', 'C:\sql\data\$env:DB_NAME.mdf')
+            `$log = New-Object Microsoft.SqlServer.Management.Smo.RelocateFile('AdventureWorks2025_log', 'C:\sql\log\${env:DB_NAME}_log.ldf')
+
+            Restore-SqlDatabase -ServerInstance 'localhost' -Database '$env:DB_NAME' -BackupFile 'C:\sql\template\AdventureWorks2025.bak' -RelocateFile @(`$data, `$log) -TrustServerCertificate
+            "@
 
           }
           else {
