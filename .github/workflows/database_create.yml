@@ -87,24 +87,33 @@ jobs:
           "db_name=$dbName" >> $env:GITHUB_OUTPUT
           "db_template=$template" >> $env:GITHUB_OUTPUT
 
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: us-east-2
-          disable-retry: true
-
-
-      - name: Restore SQL Database
+      - name: Verify Validation Outputs
         shell: pwsh
         env:
-          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
           DB_NAME: ${{ steps.validation.outputs.db_name }}
-
+          DB_TEMPLATE: ${{ steps.validation.outputs.db_template }}
         run: |
-          if ($env:DB_NAME -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z') {
-              throw "Invalid database name."
-          }
+          Write-Host "Database Name: $env:DB_NAME"
+          Write-Host "Database Template: $env:DB_TEMPLATE"
+
+      # - name: Configure AWS Credentials
+      #   uses: aws-actions/configure-aws-credentials@v4
+      #   with:
+      #     role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+      #     aws-region: us-east-2
+      #     disable-retry: true
+
+
+      # - name: Restore SQL Database
+      #   shell: pwsh
+      #   env:
+      #     INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      #     DB_NAME: ${{ steps.validation.outputs.db_name }}
+
+      #   run: |
+      #     if ($env:DB_NAME -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z') {
+      #         throw "Invalid database name."
+      #     }
 
           # $command = @"
           # `$ErrorActionPreference = 'Stop'
