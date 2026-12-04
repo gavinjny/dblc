@@ -1,6 +1,6 @@
 # About
-This project is a demonstrates self service database creation. It uses allowing a Dev team to []
-
+Pipeline 1: Self service database creation. It uses allowing a Dev team to create databases for develpoment efforts. 
+Pipeline 2: Generates a dashboard of the database inventory
 
 **Features**
 
@@ -8,14 +8,14 @@ This project is a demonstrates self service database creation. It uses allowing 
 **Skills Demonstrated**
 1. SQL Server
 1. Windows
-1. Powershell remoting
+1. Powershell
 1. AWS EC2
 1. Python
 1. Bash
-1. Git Actions CI/CD pipeline
+1. Git Actions
 1. Yaml
 1. Windows
-1. Credential security
+1. Credentials security
 1. Debugging
 1. Integration of AI generated code
 
@@ -26,6 +26,9 @@ Follow these steps to create a
 1. Go to https://github.com/users/gavinjny/projects/4/views/1
 2. Create a database issue
 ![alt text](./images/2025-06-02_12-35-49.jpg "optional title")
+
+## Triggers
+Creation or update of a Database Creation Request issue 
 
 ## Steps Followed
 ### 1. Create ticket
@@ -50,4 +53,22 @@ Follow these steps to create a
 
 
 ## Todo
-1. 
+1. Pre-deployment automated checks
+    1. Check if server has disk space
+1. Post-deployment automated checks
+    1. Confirm database is in online state
+    1. Confirm database is 
+1. Approval gate so management can approve requests
+1. Tag databases with creator, expiration date and issue ID
+1. Assign access per database
+
+
+# Pipeline 2: Update database inventory dashboard
+
+## Triggers
+ - Initates upon completion of the databasef provision workflow 
+ - Runs every 15 minutes
+
+## Todo
+1. On dashboard, display lease expiration date per database
+1. Display backup history per database

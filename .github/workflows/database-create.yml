@@ -9,6 +9,7 @@ permissions:
   contents: read
   issues: write
   id-token: write
+  actions: write
 
 concurrency:
   group: database-provisioning
@@ -266,3 +267,10 @@ jobs:
           $url = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
 
           gh issue comment $env:ISSUE_NUMBER --repo $env:GITHUB_REPOSITORY --body "Database provisioning failed. [View workflow logs]($url)."
+
+      - name: Trigger Database Dashboard
+        shell: pwsh
+        env:
+            GH_TOKEN: ${{ github.token }}
+        run: |
+            gh workflow run database-dashboard.yml --repo $env:GITHUB_REPOSITORY --ref main
