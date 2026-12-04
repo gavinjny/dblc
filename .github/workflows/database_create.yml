@@ -185,6 +185,9 @@ jobs:
 
           $command = @"
           `$ErrorActionPreference = 'Stop'
+          
+          Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
+
           Import-Module SqlServer
 
           `$result = Invoke-Sqlcmd -ServerInstance 'localhost' -Database 'master' -Query "SELECT COUNT(*) AS DbCount FROM sys.databases WHERE name = '$env:DB_NAME'" -TrustServerCertificate -AbortOnError

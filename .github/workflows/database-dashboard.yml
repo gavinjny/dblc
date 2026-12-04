@@ -1,0 +1,88 @@
+
+name: Database Dashboard
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_run:
+    workflows: ["Database Provisioning"]
+    types: [completed]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: database-dashboard
+  cancel-in-progress: false
+
+jobs:
+  deploy_dashboard:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-east-2
+
+      - name: Retrieve Database Inventory
+        shell: pwsh
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $command = Get-Content scripts/Get-DatabaseInventory.ps1 -Raw
+
+          @{
+              commands = @($command)
+          } | ConvertTo-Json | Set-Content parameters.json
+
+          $commandId = aws ssm send-command `
+              --instance-ids $env:INSTANCE_ID `
+              --document-name AWS-RunPowerShellScript `
+              --parameters file://parameters.json `
+              --query Command.CommandId `
+              --output text
+
+          aws ssm wait command-executed `
+              --command-id $commandId `
+              --instance-id $env:INSTANCE_ID
+
+          $result = aws ssm get-command-invocation `
+              --command-id $commandId `
+              --instance-id $env:INSTANCE_ID `
+              --query StandardOutputContent `
+              --output text
+
+          $result | ConvertFrom-Json |
+              ConvertTo-Json -Depth 5 |
+              Set-Content dashboard/databases.json
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Dashboard
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dashboard
+
+      - name: Deploy Dashboard
+        id: deployment
+        uses: actions/deploy-pages@v4
