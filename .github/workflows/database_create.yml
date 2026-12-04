@@ -1,157 +1,18 @@
-
-name: Database Provisioning
+name: Test Workflow
 
 on:
-  issues:
-    types: 
-      - opened
-      - edited
+  workflow_dispatch:
 
-permissions:
-  contents: read
-  issues: write
-  id-token: write
-  
 jobs:
-  provision_database:
+  test:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Validate Request
-        id: validation
-        shell: pwsh
-        env:
-          ISSUE_BODY: ${{ github.event.issue.body }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          GH_TOKEN: ${{ github.token }}
+      - name: Step 1 - Initialize
+        run: echo "Step 1 executed successfully"
 
-        run: |
-          function Get-Field($name) {
-              $pattern = "(?ms)^### $name\r?\n(.*?)(?=^### |\z)"
-              [regex]::Match($env:ISSUE_BODY, $pattern).Groups[1].Value.Trim()
-          }
+      - name: Step 2 - Process
+        run: echo "Step 2 executed successfully"
 
-          $dbName = Get-Field "Database Name"
-          $template = Get-Field "Database Template"
-          $email = Get-Field "Manager Email"
-          $lease = Get-Field "Lease Expiration"
-          $retention = Get-Field "Database Backup Retention"
-          $access = Get-Field "Access List"
-
-          $errors = @()
-
-          if ($dbName -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z') {
-              $errors += "Invalid database name."
-          }
-
-          if ($dbName -in @("master", "model", "msdb", "tempdb")) {
-              $errors += "System database name is not allowed."
-          }
-
-          if ($template -notin @("Empty Database", "AdventureWorks")) {
-              $errors += "Invalid database template."
-          }
-
-          if ($email -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') {
-              $errors += "Invalid manager email."
-          }
-
-          if ($lease -notin @("1 Week", "1 Month", "3 Months", "Indefinite")) {
-              $errors += "Invalid lease expiration."
-          }
-
-          if ($retention -notin @("1 Week", "6 Months")) {
-              $errors += "Invalid backup retention."
-          }
-
-          foreach ($line in ($access -split '\r?\n')) {
-              if ($line -notmatch '^[a-zA-Z0-9_.@\\-]+\s+-\s+(Read Only|Read/Write|Administrator)$') {
-                  $errors += "Invalid access list entry."
-              }
-          }
-
-          if ($errors.Count -gt 0) {
-              $message = "Validation failed:`n- " + ($errors -join "`n- ")
-          }
-          else {
-              $message = "Validation successful."
-          }
-
-          gh issue comment $env:ISSUE_NUMBER `
-              --repo $env:GITHUB_REPOSITORY `
-              --body $message
-
-          if ($LASTEXITCODE -ne 0 -or $errors.Count -gt 0) {
-              exit 1
-          }
-          
-          # "db_name=$dbName" >> $env:GITHUB_OUTPUT
-          # "db_template=$template" >> $env:GITHUB_OUTPUT
-
-      # - name: Verify Validation Outputs
-      #   shell: pwsh
-      #   env:
-      #     DB_NAME: ${{ steps.validation.outputs.db_name }}
-      #     DB_TEMPLATE: ${{ steps.validation.outputs.db_template }}
-      #   run: |
-      #     Write-Host "Database Name: $env:DB_NAME"
-      #     Write-Host "Database Template: $env:DB_TEMPLATE"
-
-      # - name: Configure AWS Credentials
-      #   uses: aws-actions/configure-aws-credentials@v4
-      #   with:
-      #     role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-      #     aws-region: us-east-2
-      #     disable-retry: true
-
-
-      # - name: Restore SQL Database
-      #   shell: pwsh
-      #   env:
-      #     INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-      #     DB_NAME: ${{ steps.validation.outputs.db_name }}
-
-      #   run: |
-      #     if ($env:DB_NAME -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z') {
-      #         throw "Invalid database name."
-      #     }
-
-          # $command = @"
-          # `$ErrorActionPreference = 'Stop'
-
-          # Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
-
-          # Import-Module SqlServer
-
-          # Restore-SqlDatabase ``
-          #     -ServerInstance 'localhost' ``
-          #     -Database '$env:DB_NAME' ``
-          #     -BackupFile 'C:\sql\template\AdventureWorks2025.bak'
-
-          # Write-Output 'Database restored successfully.'
-          # "@
-
-          # $parameters = @{
-          #     commands = @($command)
-          # } | ConvertTo-Json -Compress
-
-          # $commandId = aws ssm send-command `
-          #     --instance-ids $env:INSTANCE_ID `
-          #     --document-name "AWS-RunPowerShellScript" `
-          #     --parameters $parameters `
-          #     --query "Command.CommandId" `
-          #     --output text
-
-          # if ($LASTEXITCODE -ne 0) { exit 1 }
-
-          # aws ssm wait command-executed `
-          #     --command-id $commandId `
-          #     --instance-id $env:INSTANCE_ID
-
-          # $result = $LASTEXITCODE
-
-          # aws ssm get-command-invocation `
-          #     --command-id $commandId `
-          #     --instance-id $env:INSTANCE_ID
-
-          # if ($result -ne 0) { exit 1 }
+      - name: Step 3 - Complete
+        run: echo "Step 3 executed successfully"
