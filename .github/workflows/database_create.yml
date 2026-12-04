@@ -158,7 +158,7 @@ jobs:
       # CREATE REUSABLE SSM FUNCTION
       # ==========================================
 
-      - name: Initialize SSM Function
+      - name: Initialize Common SSM Function
         shell: pwsh
 
         run: |
@@ -435,6 +435,22 @@ jobs:
       # MOVE GITHUB PROJECT ISSUE TO DONE
       # ==========================================
 
+      - name: Debug GitHub Project Access
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+        run: |
+          Write-Host "Authenticated GitHub user:"
+          gh api user --jq '.login'
+
+          Write-Host "Available projects:"
+          gh project list --owner "@me"
+
+          Write-Host "Project details:"
+          gh project view 4 --owner "@me"
+
+
+
       - name: Move Issue to Done
         if: |
           success() &&
@@ -448,7 +464,7 @@ jobs:
           ISSUE_URL: ${{ github.event.issue.html_url }}
 
         run: |
-          $owner = "gavinjny"
+          $owner = "@me"
           $projectNumber = 4
 
           $project = gh project view $projectNumber `
