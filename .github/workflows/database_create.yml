@@ -92,42 +92,32 @@ jobs:
           aws-region: us-east-2
           disable-retry: true
 
-      - name: Verify AWS Authentication
-        run: aws sts get-caller-identity
 
-      - name: Verify AWS Authentication
-        run: aws sts get-caller-identity
+      - name: Restore SQL Database
+        shell: pwsh
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          DB_NAME: ${{ steps.validation.outputs.db_name }}
 
-      - name: List EC2 Instances
-        run: aws ec2 describe-instances
+        run: |
+          if ($env:DB_NAME -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z') {
+              throw "Invalid database name."
+          }
 
+          $command = @"
+          `$ErrorActionPreference = 'Stop'
 
+          Import-Module SqlServer
 
-      # - name: Restore SQL Database
-      #   shell: pwsh
-      #   env:
-      #     INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-      #     DB_NAME: ${{ steps.validation.outputs.db_name }}
+          Restore-SqlDatabase ``
+              -ServerInstance 'localhost' ``
+              -Database '$env:DB_NAME' ``
+              -BackupFile 'c:\.bak' ``
+              -AutoRelocateFile ``
+              -TrustServerCertificate
 
-      #   run: |
-      #     if ($env:DB_NAME -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z') {
-      #         throw "Invalid database name."
-      #     }
-
-      #     $command = @"
-      #     `$ErrorActionPreference = 'Stop'
-
-      #     Import-Module SqlServer
-
-      #     Restore-SqlDatabase ``
-      #         -ServerInstance 'localhost' ``
-      #         -Database '$env:DB_NAME' ``
-      #         -BackupFile 'c:\.bak' ``
-      #         -AutoRelocateFile ``
-      #         -TrustServerCertificate
-
-      #     Write-Output 'Database restored successfully.'
-      #     "@
+          Write-Output 'Database restored successfully.'
+          "@
 
       #     $parameters = @{
       #         commands = @($command)

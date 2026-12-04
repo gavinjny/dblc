@@ -16,6 +16,8 @@ This project is a demonstrates self service database creation. It uses allowing 
 1. Yaml
 1. Windows
 1. Credential security
+1. Debugging
+1. Integration of AI generated code
 
 
 # Pipeline 1: Create a request and a database is created
