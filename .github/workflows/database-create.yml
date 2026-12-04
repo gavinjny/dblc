@@ -1,4 +1,3 @@
-
 name: Database Provisioning
 
 on:
@@ -19,6 +18,7 @@ jobs:
   provision_database:
     if: startsWith(github.event.issue.title, '[DB Request]') && github.event.issue.state == 'open'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     defaults:
       run:
@@ -49,11 +49,10 @@ jobs:
           $email = Get-Field "Manager Email"
           $lease = Get-Field "Lease Expiration"
           $retention = Get-Field "Database Backup Retention"
-          $access = Get-Field "Access List"
 
           $errors = @()
 
-          if ($dbName -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z' -or
+          if ($dbName -notmatch '\A[a-zA-Z0-9_]{1,123}\z' -or
               $dbName -in @("master", "model", "msdb", "tempdb")) {
               $errors += "Invalid database name."
           }
@@ -75,19 +74,17 @@ jobs:
           }
 
           if ($errors) {
-              gh issue comment $env:ISSUE_NUMBER `
-                  --repo $env:GITHUB_REPOSITORY `
-                  --body ($errors -join "`n")
-
+              gh issue comment $env:ISSUE_NUMBER --body ($errors -join "`n")
               exit 1
           }
 
           "DB_NAME=$dbName" >> $env:GITHUB_ENV
           "DB_TEMPLATE=$template" >> $env:GITHUB_ENV
 
-          gh issue comment $env:ISSUE_NUMBER `
-              --repo $env:GITHUB_REPOSITORY `
-              --body "Validation successful."
+          gh issue comment $env:ISSUE_NUMBER --body "Validation successful."
+
+        env:
+          GH_REPO: ${{ github.repository }}
 
 
       - name: Initialize Common Functions
@@ -126,7 +123,7 @@ jobs:
                   $PSNativeCommandUseErrorActionPreference = $true
 
                   if ($exitCode -ne 0) {
-                      if ($response -match 'InvocationDoesNotExist') {
+                      if (($response -join "`n") -match "InvocationDoesNotExist") {
                           continue
                       }
 
@@ -139,12 +136,7 @@ jobs:
                       return $result.StandardOutputContent.Trim()
                   }
 
-                  if ($result.Status -notin @(
-                      "Pending",
-                      "InProgress",
-                      "Delayed",
-                      "Cancelling"
-                  )) {
+                  if ($result.Status -notin @("Pending", "InProgress", "Delayed", "Cancelling")) {
                       throw "$($result.Status): $($result.StandardErrorContent)"
                   }
 
@@ -159,26 +151,30 @@ jobs:
               $number = $env:PROJECT_NUMBER
 
               $project = gh project view $number `
-                  --owner $owner `
-                  --format json | ConvertFrom-Json
+                  --owner $owner --format json | ConvertFrom-Json
 
               $fields = gh project field-list $number `
-                  --owner $owner `
-                  --format json | ConvertFrom-Json
+                  --owner $owner --format json | ConvertFrom-Json
 
-              $status = $fields.fields |
-                  Where-Object name -eq "Status"
-
-              $option = $status.options |
-                  Where-Object name -eq $statusName
+              $status = $fields.fields | Where-Object name -eq "Status"
+              $option = $status.options | Where-Object name -eq $statusName
 
               $items = gh project item-list $number `
-                  --owner $owner `
-                  --limit 1000 `
-                  --format json | ConvertFrom-Json
+                  --owner $owner --limit 1000 --format json | ConvertFrom-Json
 
               $item = $items.items | Where-Object {
                   $_.content.url -eq $env:ISSUE_URL
+              }
+
+              if (-not $item.id) {
+                  $item = gh project item-add $number `
+                      --owner $owner `
+                      --url $env:ISSUE_URL `
+                      --format json | ConvertFrom-Json
+              }
+
+              if (-not $item.id -or -not $option.id) {
+                  throw "Project item or status not found."
               }
 
               gh project item-edit `
@@ -195,7 +191,6 @@ jobs:
           GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
         run: |
           . ./Common.ps1
-
           Set-ProjectStatus "In Progress"
 
 
@@ -206,127 +201,140 @@ jobs:
           aws-region: us-east-2
 
 
-      - name: Check Database Exists
-        id: check_database
-        run: |
-            . ./Common.ps1
-
-            $command = @"
-            `$ErrorActionPreference = 'Stop'
-
-            if (-not (Get-Module -ListAvailable -Name SqlServer)) {
-                Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
-            }
-
-            Import-Module SqlServer
-
-            `$result = Invoke-Sqlcmd -ServerInstance 'localhost' -Database 'master' -Query "SELECT COUNT(*) AS DbCount FROM sys.databases WHERE name = '$env:DB_NAME'" -TrustServerCertificate -AbortOnError
-
-            Write-Output `$result.DbCount
-            "@
-
-            $result = Invoke-EC2Command $command
-
-            switch ($result) {
-                "1" {
-                    "exists=true" >> $env:GITHUB_OUTPUT
-                }
-                "0" {
-                    "exists=false" >> $env:GITHUB_OUTPUT
-                }
-                default {
-                    throw "Unexpected database check result: $result"
-                }
-            }
-
-
-      - name: Comment Database Already Exists
-        if: steps.check_database.outputs.exists == 'true'
-        run: |
-          gh issue comment $env:ISSUE_NUMBER `
-              --repo $env:GITHUB_REPOSITORY `
-              --body "Database '$env:DB_NAME' already exists. No provisioning performed."
-
-
       - name: Provision Database
-        if: steps.check_database.outputs.exists == 'false'
         run: |
           . ./Common.ps1
 
-          if ($env:DB_TEMPLATE -eq "SensorData") {
+          $command = @'
+          $ErrorActionPreference = "Stop"
 
-            #   $sqlCommand = "Restore-SqlDatabase -ServerInstance 'localhost' -Database '$env:DB_NAME' -BackupFile 'C:\sql\template\AdventureWorks2025.bak' -AutoRelocateFile -TrustServerCertificate"
+          $dbName = '__DB_NAME__'
+          $template = '__DB_TEMPLATE__'
 
-            $sqlCommand = @"
-            `$data = New-Object Microsoft.SqlServer.Management.Smo.RelocateFile('AdventureWorks2025', 'C:\sql\data\$env:DB_NAME.mdf')
-            `$log = New-Object Microsoft.SqlServer.Management.Smo.RelocateFile('AdventureWorks2025_log', 'C:\sql\log\${env:DB_NAME}_log.ldf')
+          if (-not (Get-Module -ListAvailable SqlServer)) {
+              Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
+          }
 
-            Restore-SqlDatabase -ServerInstance 'localhost' -Database '$env:DB_NAME' -BackupFile 'C:\sql\template\AdventureWorks2025.bak' -RelocateFile @(`$data, `$log) -TrustServerCertificate
-            "@
+          Import-Module SqlServer
 
+          $sqlParams = @{
+              ServerInstance = 'localhost'
+              Database = 'master'
+              TrustServerCertificate = $true
+              AbortOnError = $true
+          }
+
+          # Check if database exists
+
+          $result = Invoke-Sqlcmd @sqlParams -Query "
+              SELECT COUNT(*) AS DbCount
+              FROM sys.databases
+              WHERE name = '$dbName'
+          "
+
+          if ($result.DbCount -eq 0) {
+
+              # Create or restore database
+
+              if ($template -eq 'SensorData') {
+
+                  $backupFile = 'C:\sql\template\AdventureWorks2025.bak'
+
+                  $files = @(Invoke-Sqlcmd @sqlParams -Query "
+                      RESTORE FILELISTONLY FROM DISK = N'$backupFile'
+                  ")
+
+                  $dataFile = @($files | Where-Object Type -eq 'D')
+                  $logFile = @($files | Where-Object Type -eq 'L')
+
+                  if ($files.Count -ne 2 -or
+                      $dataFile.Count -ne 1 -or
+                      $logFile.Count -ne 1) {
+                      throw "Template must contain one data file and one log file."
+                  }
+
+                  $data = [Microsoft.SqlServer.Management.Smo.RelocateFile]::new(
+                      $dataFile[0].LogicalName,
+                      "C:\sql\data\$dbName.mdf"
+                  )
+
+                  $log = [Microsoft.SqlServer.Management.Smo.RelocateFile]::new(
+                      $logFile[0].LogicalName,
+                      "C:\sql\log\${dbName}_log.ldf"
+                  )
+
+                  $restoreParams = @{
+                      ServerInstance = 'localhost'
+                      Database = $dbName
+                      BackupFile = $backupFile
+                      RelocateFile = @($data, $log)
+                      TrustServerCertificate = $true
+                  }
+
+                  Restore-SqlDatabase @restoreParams
+              }
+              else {
+                  Invoke-Sqlcmd @sqlParams -Query "CREATE DATABASE [$dbName]"
+              }
+
+              # Rename logical database files
+
+              $files = Invoke-Sqlcmd @sqlParams -Query "
+                  SELECT name, type
+                  FROM [$dbName].sys.database_files
+              "
+
+              foreach ($file in $files) {
+
+                  $suffix = switch ($file.type) {
+                      0 { 'Data' }
+                      1 { 'Log' }
+                      default { continue }
+                  }
+
+                  $newName = "${dbName}_$suffix"
+                  $oldName = $file.name.Replace("'", "''")
+
+                  if ($file.name -ne $newName) {
+                      Invoke-Sqlcmd @sqlParams -Query "
+                          ALTER DATABASE [$dbName]
+                          MODIFY FILE (
+                              NAME = N'$oldName',
+                              NEWNAME = N'$newName'
+                          )
+                      "
+                  }
+              }
+
+              $message = "Database '$dbName' successfully provisioned."
           }
           else {
-
-              $sqlCommand = "Invoke-Sqlcmd -ServerInstance 'localhost' -Database 'master' -Query 'CREATE DATABASE [$env:DB_NAME]' -TrustServerCertificate -AbortOnError"
-
+              $message = "Database '$dbName' already exists."
           }
 
-          $command = @"
-          `$ErrorActionPreference = 'Stop'
-          Import-Module SqlServer
-          $sqlCommand
-          "@
+          # Verify database is online
 
-          Invoke-EC2Command $command
+          $result = Invoke-Sqlcmd @sqlParams -Query "
+              SELECT state_desc
+              FROM sys.databases
+              WHERE name = '$dbName'
+          "
 
-      - name: Update Logical Database Names
-        if: steps.check_database.outputs.exists == 'false'
-        run: |
-            . ./Common.ps1
-
-            $command = @"
-            `$ErrorActionPreference = 'Stop'
-            Import-Module SqlServer
-
-            `$files = Invoke-Sqlcmd -ServerInstance 'localhost' -Database '$env:DB_NAME' -Query "SELECT name, type FROM sys.database_files" -TrustServerCertificate
-
-            `$data = (`$files | Where-Object type -eq 0).name
-            `$log = (`$files | Where-Object type -eq 1).name
-
-            `$query = @'
-            ALTER DATABASE [$env:DB_NAME] MODIFY FILE (NAME = N'DATA_NAME', NEWNAME = N'${env:DB_NAME}_Data');
-            ALTER DATABASE [$env:DB_NAME] MODIFY FILE (NAME = N'LOG_NAME', NEWNAME = N'${env:DB_NAME}_Log');
-            '@
-
-            `$query = `$query.Replace('DATA_NAME', `$data).Replace('LOG_NAME', `$log)
-
-            Invoke-Sqlcmd -ServerInstance 'localhost' -Database 'master' -Query `$query -TrustServerCertificate -AbortOnError
-            "@
-
-            Invoke-EC2Command $command
-
-      - name: Verify Database Online
-        if: steps.check_database.outputs.exists == 'false'
-        run: |
-          . ./Common.ps1
-
-          $command = @"
-          `$ErrorActionPreference = 'Stop'
-
-          Import-Module SqlServer
-
-          `$result = Invoke-Sqlcmd -ServerInstance 'localhost' -Database 'master' -Query "SELECT state_desc FROM sys.databases WHERE name = '$env:DB_NAME'" -TrustServerCertificate -AbortOnError
-
-          Write-Output `$result.state_desc
-          "@
-
-          if ((Invoke-EC2Command $command) -ne "ONLINE") {
+          if ($result.state_desc -ne 'ONLINE') {
               throw "Database is not online."
           }
 
+          Write-Output "$message Status: ONLINE."
+          '@
+
+          $command = $command.Replace('__DB_NAME__', $env:DB_NAME).
+                              Replace('__DB_TEMPLATE__', $env:DB_TEMPLATE)
+
+          $result = Invoke-EC2Command $command
+
           gh issue comment $env:ISSUE_NUMBER `
               --repo $env:GITHUB_REPOSITORY `
-              --body "Database '$env:DB_NAME' successfully provisioned and online."
+              --body $result
 
 
       - name: Move Issue to Done
@@ -334,19 +342,16 @@ jobs:
           GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
         run: |
           . ./Common.ps1
-
           Set-ProjectStatus "Done"
 
 
       - name: Trigger Database Dashboard
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+
           gh workflow run database-dashboard.yml `
               --repo $env:GITHUB_REPOSITORY `
               --ref main
-
-          if ($LASTEXITCODE -ne 0) {
-              throw "Unable to trigger dashboard workflow."
-          }
 
 
       - name: Comment Workflow Failure
@@ -356,4 +361,4 @@ jobs:
 
           gh issue comment $env:ISSUE_NUMBER `
               --repo $env:GITHUB_REPOSITORY `
-              --body "Database provisioning workflow failed. [View workflow logs]($url)."
+              --body "Database provisioning failed. [View workflow logs]($url)."
