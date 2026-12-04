@@ -58,7 +58,7 @@ jobs:
               $errors += "Invalid database name."
           }
 
-          if ($template -cnotin @("Empty Database", "AdventureWorks")) {
+          if ($template -cnotin @("Empty Database", "SensorData")) {
               $errors += "Invalid database template."
           }
 
@@ -253,7 +253,7 @@ jobs:
         run: |
           . ./Common.ps1
 
-          if ($env:DB_TEMPLATE -eq "AdventureWorks") {
+          if ($env:DB_TEMPLATE -eq "SensorData") {
 
               $sqlCommand = "Restore-SqlDatabase -ServerInstance 'localhost' -Database '$env:DB_NAME' -BackupFile 'C:\sql\template\AdventureWorks2025.bak' -AutoRelocateFile -TrustServerCertificate"
 

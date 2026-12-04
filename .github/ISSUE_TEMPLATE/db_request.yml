@@ -29,7 +29,7 @@ body:
       description: Select the initial database contents.
       options:
         - Empty Database
-        - AdventureWorks
+        - SensorData
     validations:
       required: true
 
@@ -38,7 +38,7 @@ body:
     attributes:
       label: Manager Email
       description: Enter the email address of the manager responsible for this request.
-      placeholder: "manager@company.com"
+      placeholder: "manager@bnsf.com"
     validations:
       required: true
 
