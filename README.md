@@ -15,15 +15,18 @@ Database Life Cycle<br>
 ## Pipeline 1: Database Provision
 
 **Features**
+1. Runs after a GitHub Issue is created or updated
 1. Creates a new database based on a existing database backup or empty database
-1. Standardized reqest form
+1. Standardized reqests
 1. Validation if database already exists
-1. Captures:
+1. Github Issue captures:
     - database end date
     - database backup retention period
     - database access list
     - approval manager
     - business justification
+1. Moves Github ticket to done state
+1. Notifies requestor when provisioning is completed
 
 **Skills Demonstrated**
 1. Windows Server 2025 Datacenter
