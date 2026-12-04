@@ -57,7 +57,6 @@ Follow these steps to create a blank database or clone a backuped database
 ![alt text](./images/12-4-20261-52-36AM.png "optional title")
 1. Submitting the form triggers the database provision pipeline https://github.com/gavinjny/dblc/actions/workflows/database-create.yml
 ![alt text](./images/12-4-20261-53-08AM.png "optional title")
-
 ![alt text](./images/12-4-20261-53-52AM.png "optional title")
 1. The requested database is created on the EC2 instance
 ![alt text](./images/12-4-20261-46-50AM.png "optional title")
@@ -88,7 +87,7 @@ View the database inventory https://gavinjny.github.io/dblc/
 
 
 ### Pipeline Trigger
-Workflow initates upon completion of the database provision workflow 
+Workflow initates upon completion of the database provision pipeline 
 
 ### Todo
 1. Display lease expiration date per database
