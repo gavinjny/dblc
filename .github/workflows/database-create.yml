@@ -81,14 +81,19 @@ jobs:
           }
 
           if ($errors) {
-              gh issue comment $env:ISSUE_NUMBER --repo $env:GITHUB_REPOSITORY --body ($errors -join "`n")
+              gh issue comment $env:ISSUE_NUMBER `
+                  --repo $env:GITHUB_REPOSITORY `
+                  --body ($errors -join "`n")
+
               exit 1
           }
 
           "DB_NAME=$dbName" >> $env:GITHUB_ENV
           "DB_TEMPLATE=$template" >> $env:GITHUB_ENV
 
-          gh issue comment $env:ISSUE_NUMBER --repo $env:GITHUB_REPOSITORY --body "Validation successful."
+          gh issue comment $env:ISSUE_NUMBER `
+              --repo $env:GITHUB_REPOSITORY `
+              --body "Validation successful."
 
 
       - name: Initialize Common Functions
@@ -98,6 +103,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
 
           function Invoke-EC2Command($command) {
+
               @{
                   commands = @($command)
                   executionTimeout = @("1800")
@@ -115,22 +121,36 @@ jobs:
               do {
                   Start-Sleep -Seconds 5
 
-                  try {
-                      $result = aws ssm get-command-invocation `
-                          --command-id $commandId `
-                          --instance-id $env:INSTANCE_ID `
-                          --output json | ConvertFrom-Json
+                  $PSNativeCommandUseErrorActionPreference = $false
+
+                  $response = aws ssm get-command-invocation `
+                      --command-id $commandId `
+                      --instance-id $env:INSTANCE_ID `
+                      --output json 2>&1
+
+                  $exitCode = $LASTEXITCODE
+                  $PSNativeCommandUseErrorActionPreference = $true
+
+                  if ($exitCode -ne 0) {
+                      if ($response -match 'InvocationDoesNotExist') {
+                          continue
+                      }
+
+                      throw ($response -join "`n")
                   }
-                  catch {
-                      if ($_ -match 'InvocationDoesNotExist') { continue }
-                      throw
-                  }
+
+                  $result = $response | ConvertFrom-Json
 
                   if ($result.Status -eq "Success") {
                       return $result.StandardOutputContent.Trim()
                   }
 
-                  if ($result.Status -notin @("Pending", "InProgress", "Delayed", "Cancelling")) {
+                  if ($result.Status -notin @(
+                      "Pending",
+                      "InProgress",
+                      "Delayed",
+                      "Cancelling"
+                  )) {
                       throw "$($result.Status): $($result.StandardErrorContent)"
                   }
 
@@ -140,17 +160,28 @@ jobs:
           }
 
           function Set-ProjectStatus($statusName) {
+
               $owner = $env:PROJECT_OWNER
               $number = $env:PROJECT_NUMBER
 
-              $project = gh project view $number --owner $owner --format json | ConvertFrom-Json
+              $project = gh project view $number `
+                  --owner $owner `
+                  --format json | ConvertFrom-Json
 
-              $fields = gh project field-list $number --owner $owner --format json | ConvertFrom-Json
+              $fields = gh project field-list $number `
+                  --owner $owner `
+                  --format json | ConvertFrom-Json
 
-              $status = $fields.fields | Where-Object name -eq "Status"
-              $option = $status.options | Where-Object name -eq $statusName
+              $status = $fields.fields |
+                  Where-Object name -eq "Status"
 
-              $items = gh project item-list $number --owner $owner --limit 1000 --format json | ConvertFrom-Json
+              $option = $status.options |
+                  Where-Object name -eq $statusName
+
+              $items = gh project item-list $number `
+                  --owner $owner `
+                  --limit 1000 `
+                  --format json | ConvertFrom-Json
 
               $item = $items.items | Where-Object {
                   $_.content.url -eq $env:ISSUE_URL
@@ -170,6 +201,7 @@ jobs:
           GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
         run: |
           . ./Common.ps1
+
           Set-ProjectStatus "In Progress"
 
 
@@ -181,17 +213,25 @@ jobs:
 
 
       - name: Check Database Exists
+        id: check_database
         run: |
           . ./Common.ps1
 
           $command = @"
           `$ErrorActionPreference = 'Stop'
-          
-          Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
+
+          if (-not (Get-Module -ListAvailable -Name SqlServer)) {
+              Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
+          }
 
           Import-Module SqlServer
 
-          `$result = Invoke-Sqlcmd -ServerInstance 'localhost' -Database 'master' -Query "SELECT COUNT(*) AS DbCount FROM sys.databases WHERE name = '$env:DB_NAME'" -TrustServerCertificate -AbortOnError
+          `$result = Invoke-Sqlcmd `
+              -ServerInstance 'localhost' `
+              -Database 'master' `
+              -Query "SELECT COUNT(*) AS DbCount FROM sys.databases WHERE name = '$env:DB_NAME'" `
+              -TrustServerCertificate `
+              -AbortOnError
 
           Write-Output `$result.DbCount
           "@
@@ -199,28 +239,40 @@ jobs:
           $result = Invoke-EC2Command $command
 
           switch ($result) {
-              "1" { "DB_EXISTS=true" >> $env:GITHUB_ENV }
-              "0" { "DB_EXISTS=false" >> $env:GITHUB_ENV }
-              default { throw "Unexpected database check result: $result" }
+              "1" {
+                  "exists=true" >> $env:GITHUB_OUTPUT
+              }
+              "0" {
+                  "exists=false" >> $env:GITHUB_OUTPUT
+              }
+              default {
+                  throw "Unexpected database check result: $result"
+              }
           }
 
 
       - name: Comment Database Already Exists
-        if: env.DB_EXISTS == 'true'
+        if: steps.check_database.outputs.exists == 'true'
         run: |
-          gh issue comment $env:ISSUE_NUMBER --repo $env:GITHUB_REPOSITORY --body "Database '$env:DB_NAME' already exists. No provisioning performed."
+          gh issue comment $env:ISSUE_NUMBER `
+              --repo $env:GITHUB_REPOSITORY `
+              --body "Database '$env:DB_NAME' already exists. No provisioning performed."
 
 
       - name: Provision Database
-        if: env.DB_EXISTS == 'false'
+        if: steps.check_database.outputs.exists == 'false'
         run: |
           . ./Common.ps1
 
           if ($env:DB_TEMPLATE -eq "AdventureWorks") {
+
               $sqlCommand = "Restore-SqlDatabase -ServerInstance 'localhost' -Database '$env:DB_NAME' -BackupFile 'C:\sql\template\AdventureWorks2025.bak' -AutoRelocateFile -TrustServerCertificate"
+
           }
           else {
+
               $sqlCommand = "Invoke-Sqlcmd -ServerInstance 'localhost' -Database 'master' -Query 'CREATE DATABASE [$env:DB_NAME]' -TrustServerCertificate -AbortOnError"
+
           }
 
           $command = @"
@@ -233,12 +285,13 @@ jobs:
 
 
       - name: Verify Database Online
-        if: env.DB_EXISTS == 'false'
+        if: steps.check_database.outputs.exists == 'false'
         run: |
           . ./Common.ps1
 
           $command = @"
           `$ErrorActionPreference = 'Stop'
+
           Import-Module SqlServer
 
           `$result = Invoke-Sqlcmd -ServerInstance 'localhost' -Database 'master' -Query "SELECT state_desc FROM sys.databases WHERE name = '$env:DB_NAME'" -TrustServerCertificate -AbortOnError
@@ -250,7 +303,9 @@ jobs:
               throw "Database is not online."
           }
 
-          gh issue comment $env:ISSUE_NUMBER --repo $env:GITHUB_REPOSITORY --body "Database '$env:DB_NAME' successfully provisioned and online."
+          gh issue comment $env:ISSUE_NUMBER `
+              --repo $env:GITHUB_REPOSITORY `
+              --body "Database '$env:DB_NAME' successfully provisioned and online."
 
 
       - name: Move Issue to Done
@@ -258,7 +313,19 @@ jobs:
           GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
         run: |
           . ./Common.ps1
+
           Set-ProjectStatus "Done"
+
+
+      - name: Trigger Database Dashboard
+        run: |
+          gh workflow run database-dashboard.yml `
+              --repo $env:GITHUB_REPOSITORY `
+              --ref main
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Unable to trigger dashboard workflow."
+          }
 
 
       - name: Comment Workflow Failure
@@ -266,11 +333,6 @@ jobs:
         run: |
           $url = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
 
-          gh issue comment $env:ISSUE_NUMBER --repo $env:GITHUB_REPOSITORY --body "Database provisioning failed. [View workflow logs]($url)."
-
-      - name: Trigger Database Dashboard
-        shell: pwsh
-        env:
-            GH_TOKEN: ${{ github.token }}
-        run: |
-            gh workflow run database-dashboard.yml --repo $env:GITHUB_REPOSITORY --ref main
+          gh issue comment $env:ISSUE_NUMBER `
+              --repo $env:GITHUB_REPOSITORY `
+              --body "Database provisioning workflow failed. [View workflow logs]($url)."
