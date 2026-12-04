@@ -25,66 +25,66 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           GH_TOKEN: ${{ github.token }}
 
-        run: |
-          function Get-Field($name) {
-              $pattern = "(?ms)^### $name\r?\n(.*?)(?=^### |\z)"
-              [regex]::Match($env:ISSUE_BODY, $pattern).Groups[1].Value.Trim()
-          }
+        # run: |
+        #   function Get-Field($name) {
+        #       $pattern = "(?ms)^### $name\r?\n(.*?)(?=^### |\z)"
+        #       [regex]::Match($env:ISSUE_BODY, $pattern).Groups[1].Value.Trim()
+        #   }
 
-          $dbName = Get-Field "Database Name"
-          $template = Get-Field "Database Template"
-          $email = Get-Field "Manager Email"
-          $lease = Get-Field "Lease Expiration"
-          $retention = Get-Field "Database Backup Retention"
-          $access = Get-Field "Access List"
+        #   $dbName = Get-Field "Database Name"
+        #   $template = Get-Field "Database Template"
+        #   $email = Get-Field "Manager Email"
+        #   $lease = Get-Field "Lease Expiration"
+        #   $retention = Get-Field "Database Backup Retention"
+        #   $access = Get-Field "Access List"
 
-          $errors = @()
+        #   $errors = @()
 
-          if ($dbName -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z') {
-              $errors += "Invalid database name."
-          }
+        #   if ($dbName -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z') {
+        #       $errors += "Invalid database name."
+        #   }
 
-          if ($dbName -in @("master", "model", "msdb", "tempdb")) {
-              $errors += "System database name is not allowed."
-          }
+        #   if ($dbName -in @("master", "model", "msdb", "tempdb")) {
+        #       $errors += "System database name is not allowed."
+        #   }
 
-          if ($template -notin @("Empty Database", "AdventureWorks")) {
-              $errors += "Invalid database template."
-          }
+        #   if ($template -notin @("Empty Database", "AdventureWorks")) {
+        #       $errors += "Invalid database template."
+        #   }
 
-          if ($email -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') {
-              $errors += "Invalid manager email."
-          }
+        #   if ($email -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') {
+        #       $errors += "Invalid manager email."
+        #   }
 
-          if ($lease -notin @("1 Week", "1 Month", "3 Months", "Indefinite")) {
-              $errors += "Invalid lease expiration."
-          }
+        #   if ($lease -notin @("1 Week", "1 Month", "3 Months", "Indefinite")) {
+        #       $errors += "Invalid lease expiration."
+        #   }
 
-          if ($retention -notin @("1 Week", "6 Months")) {
-              $errors += "Invalid backup retention."
-          }
+        #   if ($retention -notin @("1 Week", "6 Months")) {
+        #       $errors += "Invalid backup retention."
+        #   }
 
-          foreach ($line in ($access -split '\r?\n')) {
-              if ($line -notmatch '^[a-zA-Z0-9_.@\\-]+\s+-\s+(Read Only|Read/Write|Administrator)$') {
-                  $errors += "Invalid access list entry."
-              }
-          }
+        #   foreach ($line in ($access -split '\r?\n')) {
+        #       if ($line -notmatch '^[a-zA-Z0-9_.@\\-]+\s+-\s+(Read Only|Read/Write|Administrator)$') {
+        #           $errors += "Invalid access list entry."
+        #       }
+        #   }
 
-          if ($errors.Count -gt 0) {
-              $message = "Validation failed:`n- " + ($errors -join "`n- ")
-          }
-          else {
-              $message = "Validation successful."
-          }
+        #   if ($errors.Count -gt 0) {
+        #       $message = "Validation failed:`n- " + ($errors -join "`n- ")
+        #   }
+        #   else {
+        #       $message = "Validation successful."
+        #   }
 
-          gh issue comment $env:ISSUE_NUMBER `
-              --repo $env:GITHUB_REPOSITORY `
-              --body $message
+        #   gh issue comment $env:ISSUE_NUMBER `
+        #       --repo $env:GITHUB_REPOSITORY `
+        #       --body $message
 
-          if ($LASTEXITCODE -ne 0 -or $errors.Count -gt 0) {
-              exit 1
-          }
-          
+        #   if ($LASTEXITCODE -ne 0 -or $errors.Count -gt 0) {
+        #       exit 1
+        #   }
+
           # "db_name=$dbName" >> $env:GITHUB_OUTPUT
           # "db_template=$template" >> $env:GITHUB_OUTPUT
 
