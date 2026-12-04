@@ -93,31 +93,31 @@ jobs:
           disable-retry: true
 
 
-      # - name: Restore SQL Database
-      #   shell: pwsh
-      #   env:
-      #     INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-      #     DB_NAME: ${{ steps.validation.outputs.db_name }}
+      - name: Restore SQL Database
+        shell: pwsh
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          DB_NAME: ${{ steps.validation.outputs.db_name }}
 
-      #   run: |
-      #     if ($env:DB_NAME -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z') {
-      #         throw "Invalid database name."
-      #     }
+        run: |
+          if ($env:DB_NAME -cnotmatch '\A[a-zA-Z0-9_]{1,128}\z') {
+              throw "Invalid database name."
+          }
 
-      #     $command = @"
-      #     `$ErrorActionPreference = 'Stop'
+          $command = @"
+          `$ErrorActionPreference = 'Stop'
 
-      #     Import-Module SqlServer
+          Import-Module SqlServer
 
-      #     Restore-SqlDatabase ``
-      #         -ServerInstance 'localhost' ``
-      #         -Database '$env:DB_NAME' ``
-      #         -BackupFile 'C:\sql\template\AdventureWorks2025.bak' ``
-      #         -AutoRelocateFile ``
-      #         -TrustServerCertificate
+          Restore-SqlDatabase ``
+              -ServerInstance 'localhost' ``
+              -Database '$env:DB_NAME' ``
+              -BackupFile 'C:\sql\template\AdventureWorks2025.bak' ``
+              -AutoRelocateFile ``
+              -TrustServerCertificate
 
-      #     Write-Output 'Database restored successfully.'
-      #     "@
+          Write-Output 'Database restored successfully.'
+          "@
 
       #     $parameters = @{
       #         commands = @($command)
