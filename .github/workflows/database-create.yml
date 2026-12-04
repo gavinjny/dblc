@@ -74,12 +74,6 @@ jobs:
               $errors += "Invalid backup retention."
           }
 
-          foreach ($line in ($access -split '\r?\n')) {
-              if ($line.Trim() -notmatch '^[a-zA-Z0-9_.@\\-]+\s+-\s+(Write|Read Only|Read/Write|Administrator)$') {
-                  $errors += "Invalid access list entry."
-              }
-          }
-
           if ($errors) {
               gh issue comment $env:ISSUE_NUMBER `
                   --repo $env:GITHUB_REPOSITORY `
