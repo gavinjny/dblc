@@ -112,7 +112,7 @@ jobs:
           Restore-SqlDatabase ``
               -ServerInstance 'localhost' ``
               -Database '$env:DB_NAME' ``
-              -BackupFile 'c:\.bak' ``
+              -BackupFile 'C:\sql\template\AdventureWorks2025.bak' ``
               -AutoRelocateFile ``
               -TrustServerCertificate
 
