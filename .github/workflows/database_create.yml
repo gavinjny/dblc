@@ -87,11 +87,77 @@ jobs:
 
 
 
+
+
+
+
+      - name: Debug OIDC Claims
+        shell: pwsh
+        run: |
+          $headers = @{
+              Authorization = "Bearer $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+          }
+
+          $url = "$env:ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com"
+
+          $token = (Invoke-RestMethod -Uri $url -Headers $headers).value
+
+          $payload = $token.Split('.')[1]
+          $payload = $payload.Replace('-', '+').Replace('_', '/')
+          $payload = $payload.PadRight(
+              [int]([Math]::Ceiling($payload.Length / 4.0) * 4), '='
+          )
+
+          $claims = [Text.Encoding]::UTF8.GetString(
+              [Convert]::FromBase64String($payload)
+          ) | ConvertFrom-Json
+
+          Write-Host "Subject: $($claims.sub)"
+          Write-Host "Audience: $($claims.aud)"
+          Write-Host "Issuer: $($claims.iss)"
+          Write-Host "Repository: $($claims.repository)"
+          Write-Host "Branch: $($claims.ref)"
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: "arn:aws:iam::561500835037:role/GitHubActionsRole"
-          # role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: us-east-2
           disable-retry: true
 
