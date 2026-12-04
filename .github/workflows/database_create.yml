@@ -106,10 +106,10 @@ jobs:
               throw "Invalid database name."
           }
 
-          $command = @"
-          `$ErrorActionPreference = 'Stop'
+          # $command = @"
+          # `$ErrorActionPreference = 'Stop'
 
-          Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
+          # Install-Module SqlServer -Scope AllUsers -Force -AllowClobber
 
           # Import-Module SqlServer
 
