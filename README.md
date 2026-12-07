@@ -1,5 +1,5 @@
 **DBLC**<br>
-Database Life Cycle<br>
+Self-Service Database Life Cycle<br>
 ![alt text](./images/logo.jpg "logo")<br>
 
 
