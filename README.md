@@ -75,9 +75,10 @@ Creation or update of a Database Creation Request issue
     1. Confirm database is in online state
     1. Confirm database logical names are correct
 1. Approval gate so management can confirm requests
-1. Tag databases with owner, expiration date and issue ID
+1. Tag databases with owner, lease expiration date and issue ID
 1. Assign access per database
-
+1. Capacity testing for restore jobs
+1. Concurrency troddling
 
 # Pipeline 2: Database Dashboard
 View the database inventory https://gavinjny.github.io/dblc/
@@ -93,5 +94,5 @@ Workflow initates upon completion of the database provision pipeline
 1. Display lease expiration date per database
 1. Display backup history per database
 1. Update dashboard every 15 minutes
-
+1. Indicate if a database has not been accessed in two weeks
 
