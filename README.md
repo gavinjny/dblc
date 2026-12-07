@@ -14,7 +14,7 @@ Database Life Cycle<br>
 
 ## Pipeline 1: Database Provision
 
-**Features**
+### Features
 1. Runs after a GitHub Issue is created or updated
 1. Creates a new database based on a existing database backup or empty database
 1. Standardized reqests
@@ -28,7 +28,7 @@ Database Life Cycle<br>
 1. Moves Github ticket to done state
 1. Notifies requestor when provisioning is completed
 
-**Skills Demonstrated**
+### Skills Demonstrated
 1. Windows Server 2025 Datacenter
 1. Windows SQL Server 2025
 1. PowerShell
