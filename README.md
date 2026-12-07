@@ -75,6 +75,7 @@ Creation or update of a Database Creation Request issue
     1. Confirm database is in online state
     1. Confirm database logical names are correct
     1. Confirm requested users/groups have requested access
+    1. Confirm database is valid
 1. Approval gate so management can confirm requests
 1. Tag databases with owner, database deletion date and issue ID
 1. Assign access per database
